@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mactools"
+version = "0.1.0"
+description = "Personal Mac toolbox: FTP transfer for Sony A7C2, usb record, ..."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "pyftpdlib>=1.5.9",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+mactools = "mactools.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mactools*", "tools*"]
+
+[tool.setuptools.package-data]
+"tools.ftp.webui" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

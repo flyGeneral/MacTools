@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacTools · FTP 传输</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #171a21; --card2: #1d212b; --line: #2a2f3c;
+    --text: #e6e8ee; --dim: #8b91a0; --accent: #4cc2ff; --ok: #3ecf8e;
+    --warn: #f5b45e; --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: rgba(15,17,21,.92); backdrop-filter: blur(6px);
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  header .dot.off { background: var(--err); }
+  #job-pill {
+    margin-left: auto; font-size: 12px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 20px; padding: 3px 12px;
+  }
+  #job-pill.busy { color: var(--accent); border-color: var(--accent); }
+  main { padding: 18px; display: grid; gap: 16px; max-width: 1280px; margin: 0 auto; }
+  .row { display: grid; gap: 16px; grid-template-columns: 1fr 1.25fr; }
+  @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; min-width: 0;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--dim);
+    text-transform: uppercase; letter-spacing: .06em;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .big { font-size: 22px; font-weight: 700; color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  td.wrap, th.wrap { white-space: normal; word-break: break-all; }
+  .kv td:first-child { color: var(--dim); width: 110px; }
+  .muted { color: var(--dim); font-size: 12px; }
+  button {
+    background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #08222e; border-color: var(--accent); font-weight: 600; }
+  button.mini { padding: 2px 10px; font-size: 12px; border-radius: 6px; }
+  input[type=text], input[type=password] {
+    background: var(--card2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 7px 10px; font-size: 13px; width: 100%;
+  }
+  input:focus { outline: none; border-color: var(--accent); }
+  label { display: block; color: var(--dim); font-size: 12px; margin: 8px 0 3px; }
+  .form-grid { display: grid; grid-template-columns: 2fr 1fr 1.4fr; gap: 10px; }
+  .badge {
+    display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px;
+    border: 1px solid var(--line); color: var(--dim);
+  }
+  .badge.received { color: var(--ok); border-color: var(--ok); }
+  .badge.incomplete, .badge.error { color: var(--err); border-color: var(--err); }
+  .badge.login { color: var(--accent); border-color: var(--accent); }
+  .badge.client, .badge.info { color: var(--warn); border-color: var(--warn); }
+  #events { max-height: 300px; overflow-y: auto; }
+  #files-box { max-height: 320px; overflow-y: auto; }
+  #browse-box { max-height: 260px; overflow-y: auto; margin-top: 10px; }
+  .ev { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--line); align-items: baseline; }
+  .ev time { color: var(--dim); font-size: 11px; flex: none; }
+  .ev .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev .msg { color: var(--dim); font-size: 12px; }
+  .stack { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 8px; }
+  a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="status-dot"></span>
+  <h1>MacTools · FTP 传输</h1>
+  <span id="job-pill">空闲</span>
+</header>
+<main>
+  <div class="row">
+    <section class="card">
+      <h2>服务状态</h2>
+      <div class="big" id="lan-ip">–</div>
+      <div class="muted">相机请指向此地址（同一 Wi-Fi）</div>
+      <table class="kv" style="margin-top:10px">
+        <tr><td>FTP 端口</td><td id="ftp-port">–</td></tr>
+        <tr><td>账号 / 密码</td><td id="ftp-cred">–</td></tr>
+        <tr><td>接收目录</td><td class="wrap" id="recv-dir">–</td></tr>
+        <tr><td>归档模式</td><td id="organize">–</td></tr>
+        <tr><td>已接收</td><td id="counts">–</td></tr>
+        <tr><td>启动时间</td><td id="started">–</td></tr>
+      </table>
+      <table class="kv" style="margin-top:12px">
+        <tr><td colspan="2" class="muted">相机端菜单（网络 → FTP传输 → FTP传输功能 → 服务器设置）</td></tr>
+        <tr><td>被动模式</td><td><b>开</b></td></tr>
+        <tr><td>安全协议</td><td>关（明文 FTP，仅限可信内网）</td></tr>
+        <tr><td>目录层级</td><td>标准</td></tr>
+        <tr><td>文件名称相同</td><td>不覆盖</td></tr>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>实时传输</h2>
+      <div id="events"></div>
+      <div class="hint">相机推送（received）、登录、客户端任务都会出现在这里。</div>
+    </section>
+  </div>
+
+  <div class="row">
+    <section class="card">
+      <h2>已接收文件
+        <button class="mini" onclick="loadFiles()">刷新</button>
+      </h2>
+      <div id="files-box">
+        <table>
+          <thead><tr><th>名称</th><th>类别</th><th>大小</th><th>时间</th></tr></thead>
+          <tbody id="files-body"></tbody>
+        </table>
+      </div>
+      <div class="hint" id="files-dir"></div>
+    </section>
+
+    <section class="card">
+      <h2>FTP 客户端（NAS 等其他服务器）</h2>
+      <div class="form-grid">
+        <div><label>主机</label><input type="text" id="c-host" placeholder="192.168.1.10"></div>
+        <div><label>端口</label><input type="text" id="c-port" value="21"></div>
+        <div><label>路径</label><input type="text" id="c-path" value="/"></div>
+      </div>
+      <div class="form-grid" style="margin-top:10px">
+        <div><label>账号</label><input type="text" id="c-user" placeholder="anonymous"></div>
+        <div><label>密码</label><input type="password" id="c-pass"></div>
+        <div>
+          <label>FTPS</label>
+          <input type="checkbox" id="c-tls" style="width:auto">
+          <button class="primary" onclick="browse()">浏览</button>
+        </div>
+      </div>
+      <div class="stack" style="margin-top:10px">
+        <div style="flex:2"><label>下载到本地目录</label><input type="text" id="c-local" value="./ftp_pull"></div>
+        <div style="flex:1"><label>上传：本地路径</label><input type="text" id="u-local" placeholder="/path/to/file.mp4"></div>
+        <div style="flex:1"><label>上传到远端目录</label><input type="text" id="u-remote" value="/"></div>
+        <button onclick="doUpload()">上传</button>
+      </div>
+      <div id="browse-box">
+        <table>
+          <thead><tr><th>名称</th><th>类型</th><th>大小</th><th></th></tr></thead>
+          <tbody id="browse-body"><tr><td colspan="4" class="muted">尚未连接</td></tr></tbody>
+        </table>
+      </div>
+      <div class="hint">下载按钮：目录会递归下载；上传按服务器本机路径读取（Web 与 FTP 服务在同一台 Mac 上）。</div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const KIND_TEXT = {received:"收到", incomplete:"中断", login:"登录", disconnect:"断开",
+                   client:"任务", "client-done":"完成", info:"提示", error:"错误"};
+let lastEventId = 0, browsePath = "/", browseCtx = null;
+
+function fmtSize(n) {
+  if (n === 0 || n == null) return "–";
+  const units = ["B","KB","MB","GB","TB"]; let i = 0, v = n;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return v.toFixed(v >= 100 ? 0 : 1) + " " + units[i];
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+async function loadStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    $("lan-ip").textContent = s.lan_ip;
+    $("ftp-port").textContent = s.port;
+    $("ftp-cred").textContent = s.user + " / ••••••";
+    $("recv-dir").textContent = s.receive_dir;
+    $("organize").textContent = s.organize;
+    $("started").textContent = s.started_at;
+    $("counts").textContent =
+      `照片 ${s.counts.photo} · 视频 ${s.counts.video} · 其他 ${s.counts.other}（共 ${fmtSize(s.total_bytes)}）`;
+    $("job-pill").textContent = s.job && s.job.running
+      ? (s.job.kind === "download" ? "下载中…" : "上传中…") : "空闲";
+    $("job-pill").classList.toggle("busy", !!(s.job && s.job.running));
+  } catch (e) { /* 服务未就绪时静默重试 */ }
+}
+
+async function pollEvents() {
+  try {
+    const r = await (await fetch(`/api/events?after=${lastEventId}`)).json();
+    lastEventId = r.last_id;
+    const box = $("events");
+    for (const ev of r.events.reverse()) {
+      const row = el("div", "ev");
+      row.append(el("time", "", ev.time), el("span", "badge " + ev.kind, KIND_TEXT[ev.kind] || ev.kind));
+      const main = el("span", "name", ev.filename || "");
+      row.append(main);
+      if (ev.size) row.append(el("span", "msg", fmtSize(ev.size)));
+      if (ev.message) row.append(el("span", "msg", ev.message));
+      box.prepend(row);
+      if (ev.kind === "received") loadFiles();
+      if (ev.kind === "client-done") loadStatus();
+      while (box.children.length > 100) box.lastChild.remove();
+    }
+  } catch (e) { /* 轮询失败忽略 */ }
+}
+
+async function loadFiles() {
+  try {
+    const r = await (await fetch("/api/files")).json();
+    $("files-dir").textContent = "目录：" + r.receive_dir;
+    const body = $("files-body");
+    body.textContent = "";
+    if (!r.files.length) {
+      const tr = el("tr"); tr.append(el("td", "muted", "还没有收到文件"));
+      tr.firstChild.colSpan = 4; body.append(tr); return;
+    }
+    for (const f of r.files) {
+      const tr = el("tr");
+      const name = el("td", "wrap", f.name); name.title = f.rel_path;
+      tr.append(name, el("td", "", {photo:"照片", video:"视频", other:"其他"}[f.category]),
+                el("td", "", fmtSize(f.size)), el("td", "muted", f.mtime));
+      body.append(tr);
+    }
+  } catch (e) { /* 忽略 */ }
+}
+
+function clientReq() {
+  return {
+    host: $("c-host").value.trim(), port: parseInt($("c-port").value) || 21,
+    user: $("c-user").value.trim() || "anonymous", password: $("c-pass").value,
+    tls: $("c-tls").checked,
+  };
+}
+
+async function browse(path) {
+  const req = { ...clientReq(), path: path !== undefined ? path : $("c-path").value.trim() || "/" };
+  if (!req.host) { alert("请先填写主机地址"); return; }
+  browseCtx = req;
+  try {
+    const r = await (await fetch("/api/ftp/browse", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(req),
+    })).json();
+    renderBrowse(r.entries);
+    browsePath = req.path;
+    $("c-path").value = req.path;
+  } catch (e) { alert("连接失败：" + (e.message || e)); }
+}
+
+function renderBrowse(entries) {
+  const body = $("browse-body");
+  body.textContent = "";
+  if (!entries.length) {
+    const tr = el("tr"); tr.append(el("td", "muted", "（空目录）"));
+    tr.firstChild.colSpan = 4; body.append(tr); return;
+  }
+  const up = el("tr"), upTd = el("td", "wrap", "·· 返回上级");
+  upTd.colSpan = 4; upTd.style.cursor = "pointer";
+  upTd.onclick = () => browse(browsePath.replace(/\/[^/]*$/, "") || "/");
+  up.append(upTd); body.append(up);
+  for (const entry of entries) {
+    const tr = el("tr");
+    const name = el("td", "wrap", entry.name + (entry.is_dir ? "/" : ""));
+    tr.append(name, el("td", "", entry.is_dir ? "目录" : "文件"), el("td", "", fmtSize(entry.size)));
+    const act = el("td");
+    const btn = el("button", "mini", entry.is_dir ? "下载目录" : "下载");
+    btn.onclick = () => doDownload(browsePath, entry);
+    act.append(btn); tr.append(act);
+    body.append(tr);
+  }
+}
+
+async function doDownload(basePath, entry) {
+  if (!browseCtx) return;
+  const req = { ...browseCtx, path: (basePath === "/" ? "" : basePath) + "/" + entry.name,
+                local_dir: $("c-local").value.trim() || "./ftp_pull" };
+  await postJob("/api/ftp/download", req);
+}
+
+async function doUpload() {
+  const local = $("u-local").value.trim();
+  if (!local) { alert("请填写要上传的本地文件/目录路径"); return; }
+  const req = { ...clientReq(), local_path: local, remote_dir: $("u-remote").value.trim() || "/" };
+  await postJob("/api/ftp/upload", req);
+}
+
+async function postJob(url, req) {
+  const resp = await fetch(url, {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(req),
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    alert("失败：" + (err.detail || resp.status));
+    return;
+  }
+  $("job-pill").textContent = "任务已开始…";
+  $("job-pill").classList.add("busy");
+}
+
+loadStatus(); loadFiles(); pollEvents();
+setInterval(loadStatus, 5000);
+setInterval(pollEvents, 1500);
+</script>
+</body>
+</html>
