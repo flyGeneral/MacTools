@@ -1,0 +1,8 @@
+# 工具清单：mactools 启动器据此发现和运行本工具。
+# 新增工具 = 新建 tools/<name>/ 并放一份本文件，字段说明见根目录 README「新增工具」。
+
+[tool]
+name = "ftp"
+kind = "python"          # 进程内 CLI：参数原样透传给 entry
+description = "FTP 传输：索尼 A7C2 无线接收（服务端）+ 通用 FTP 客户端"
+entry = "tools.ftp.cli:main"

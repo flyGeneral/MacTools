@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import threading
-from typing import Optional
+from typing import List, Optional
 
 from mactools.common import config as config_mod
 from mactools.common.log import console, error, info, success, warn
@@ -33,7 +33,9 @@ DESCRIPTION = "FTP 传输：索尼 A7C2 无线接收（服务端）+ 通用 FTP 
 # ---------------------------------------------------------------- serve
 
 
-def build_parser(parser: argparse.ArgumentParser) -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """本工具自己的参数解析器；启动器把 `mactools ftp ...` 的其余参数原样交过来。"""
+    parser = argparse.ArgumentParser(prog="mactools ftp", description=DESCRIPTION)
     sub = parser.add_subparsers(dest="cmd", metavar="<cmd>", required=True)
 
     serve = sub.add_parser("serve", help="启动 FTP 接收服务端（默认同时开本地 Web 界面）")
@@ -64,6 +66,7 @@ def build_parser(parser: argparse.ArgumentParser) -> None:
     push.add_argument("local", help="本地文件或目录")
     push.add_argument("remote", nargs="?", default=".", help="远端目标目录，默认根目录")
     _add_client_args(push)
+    return parser
 
 
 def _add_client_args(parser: argparse.ArgumentParser) -> None:
@@ -73,7 +76,8 @@ def _add_client_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--tls", action="store_true", help="使用 FTPS（FTPS over TLS）")
 
 
-def main(args: argparse.Namespace) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
     handlers = {"serve": _cmd_serve, "ls": _cmd_ls, "pull": _cmd_pull, "push": _cmd_push}
     return handlers[args.cmd](args)
 

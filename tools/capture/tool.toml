@@ -1,0 +1,18 @@
+# 工具清单：mactools 启动器据此发现、构建和启动本工具。
+# 这是原生 macOS 应用，必须以 .app 包运行（摄像头/麦克风权限归属到 app），不能进程内调用。
+
+[tool]
+name = "capture"
+kind = "app"             # macOS .app：产物缺失时先构建，再 open
+description = "USB 采集卡预览录制（Switch 2 等游戏机画面）"
+
+[app]
+artifact = "build/release/UsbCaptureCard.app"   # 相对本目录
+
+[build]
+command = ["Scripts/make-app.sh", "release"]
+
+# mactools capture <action>：在工具目录下执行对应脚本
+[actions]
+dev = "Scripts/run-dev.sh"       # debug 构建 + 启动（开发循环）
+dmg = "Scripts/make-dmg.sh"      # 打 DMG 到 dist/
